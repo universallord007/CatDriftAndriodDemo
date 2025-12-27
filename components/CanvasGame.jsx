@@ -7,8 +7,6 @@ import * as THREE from "three";
 
 // --- AUDIO ENGINE ---
 const audioContext = typeof window !== 'undefined' ? new (window.AudioContext || window.webkitAudioContext)() : null;
-
-// --- BGM FILES ---
 const BGMS = ['bgm1.mp3', 'bgm2.mp3', 'bgm3.mp3', 'bgm4.mp3'];
 
 const playSound = (type) => {
@@ -79,6 +77,31 @@ const LOADING_MESSAGES = [
   "LOADING AMMO...", "SHARPENING CLAWS...", "CALIBRATING ZOOMIES...",
   "SPOTTING RED DOT...", "IGNITING ENGINE...", "DEPLOYING TACTICAL CAT...", "READY FOR WAR."
 ];
+
+// --- ORIENTATION GUARD ---
+const OrientationGuard = () => {
+  const [isPortrait, setIsPortrait] = useState(false);
+  useEffect(() => {
+    const check = () => setIsPortrait(window.innerHeight > window.innerWidth);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
+  if (!isPortrait) return null;
+
+  return (
+    <div style={{
+      position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+      background: '#000', zIndex: 100000, display: 'flex', flexDirection: 'column',
+      alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: '#fff', padding: '20px'
+    }}>
+      <div style={{ fontSize: '4rem', marginBottom: '20px' }}>🔄</div>
+      <h1 style={{ fontFamily: 'Impact', color: '#FF4500' }}>PLEASE ROTATE YOUR PHONE</h1>
+      <p style={{ fontFamily: 'monospace', marginTop: '10px' }}>This game is designed for horizontal play.</p>
+    </div>
+  );
+};
 
 // --- ASSETS & HELPERS ---
 function useAsphaltTexture() {
@@ -364,8 +387,19 @@ function GameScene({ isNight, setCoins, targetCoins, setGameState, carColor, cat
       if (e.key === "ArrowLeft") setLane(l => Math.max(l - 1, -1));
       if (e.key === "ArrowRight") setLane(l => Math.min(l + 1, 1));
     };
+    // Mobile Tap Controls
+    const handleTouch = (e) => {
+        if (!isRunning) return;
+        const x = e.touches[0].clientX;
+        if (x < window.innerWidth / 2) setLane(l => Math.max(l - 1, -1));
+        else setLane(l => Math.min(l + 1, 1));
+    };
     window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
+    window.addEventListener("touchstart", handleTouch);
+    return () => {
+        window.removeEventListener("keydown", handleKey);
+        window.removeEventListener("touchstart", handleTouch);
+    }
   }, [isRunning]);
 
   useFrame((_, delta) => {
@@ -638,7 +672,7 @@ function UI({ gameState, setGameState, coins, currentLevelData, unlockedLevels, 
         <h1 style={titleStyle}>🗺️ SELECT LEVEL</h1>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '15px', maxWidth: '600px' }}>
           {LEVELS.map(lvl => {
-            const locked = lvl.id > unlockedLevels;
+            const locked = lvl.id > unlockedLevels || lvl.id > 3; // Hard Lock after 3
             return <button key={lvl.id} disabled={locked} onClick={() => onStart(lvl)} style={{ ...levelBtnStyle, opacity: locked ? 0.3 : 1, cursor: locked ? 'not-allowed' : 'pointer' }}>{locked ? "🔒" : lvl.id}</button>;
           })}
         </div>
@@ -727,7 +761,6 @@ function UI({ gameState, setGameState, coins, currentLevelData, unlockedLevels, 
             )}
 
             <div style={{ display: 'flex', gap: '10px' }}>
-                {/* --- HIDE NEXT LEVEL BUTTON IF IT'S LEVEL 3 --- */}
                 {isWin && nextLevelData && currentLevelData.id < 3 && (
                     <button onClick={() => onStart(nextLevelData)} style={{ ...mainBtnStyle, background: 'linear-gradient(45deg, #00C851, #007E33)' }}>NEXT LEVEL ➡</button>
                 )}
@@ -815,8 +848,6 @@ export default function CanvasGame() {
 
   const handleLevelWin = () => {
     setGameState('won');
-    
-    // --- STOP UNLOCKING ABOVE LEVEL 3 ---
     if (currentLevelData.id === unlockedLevels && unlockedLevels < 3) {
       const next = unlockedLevels + 1;
       setUnlockedLevels(next);
@@ -862,6 +893,7 @@ export default function CanvasGame() {
 
   return (
     <div style={{ width: '100vw', height: '100vh', background: '#000', overflow: 'hidden', position: 'relative' }}>
+      <OrientationGuard />
       {currentBgm && (
           <audio ref={audioRef} src={currentBgm} loop />
       )}
@@ -907,7 +939,7 @@ export default function CanvasGame() {
   );
 }
 
-// --- STYLES ---
+// --- STYLES (NO CHANGES) ---
 const overlayStyle = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 100 };
 const menuContainerStyle = { ...overlayStyle, background: 'rgba(10,10,10,0.85)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', zIndex: 20 };
 const titleStyle = { fontFamily: 'Impact, sans-serif', color: '#FF4500', textShadow: '4px 4px 0 #000' };
